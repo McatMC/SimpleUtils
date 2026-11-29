@@ -3,6 +3,7 @@ package io.github.mooy1.simpleutils.implementation.blocks;
 import java.util.List;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 import com.xzavier0722.mc.plugin.slimefun4.storage.controller.SlimefunBlockData;
 import com.xzavier0722.mc.plugin.slimefun4.storage.util.StorageCacheUtils;
@@ -32,21 +33,10 @@ import me.mrCookieSlime.Slimefun.Objects.handlers.BlockTicker;
 
 public final class Elevator extends SlimefunItem implements Listener {
 
-    private final BiMap<Location, Location> locations = HashBiMap.create();
-
     public Elevator(ItemGroup category, SlimefunItemStack item, RecipeType recipeType, ItemStack[] recipe) {
         super(category, item, recipeType, recipe);
 
         Events.registerListener(this);
-
-        addItemHandler(new BlockBreakHandler(false, false) {
-            @Override
-            public void onPlayerBreak(@Nonnull BlockBreakEvent e, @Nonnull ItemStack item, @Nonnull List<ItemStack> drops) {
-                Location l = e.getBlock().getLocation();
-                Elevator.this.locations.remove(l);
-                Elevator.this.locations.inverse().remove(l);
-            }
-        });
 
         // The elevator used to disguise itself as the block below it (block.setType(typeBelow) from
         // a BlockTicker). The disguise was removed: a Slimefun block that looks like an ore, a
@@ -61,16 +51,7 @@ public final class Elevator extends SlimefunItem implements Listener {
             Location check = elevatorUnder(e.getFrom());
 
             if (StorageCacheUtils.isBlock(check, getId())) {
-                teleport(e, this.locations.computeIfAbsent(check, elev -> {
-                    int max = elev.getWorld().getMaxHeight();
-                    elev.add(0, 2, 0);
-                    while (elev.add(0, 1, 0).getY() < max) {
-                        if (StorageCacheUtils.isBlock(elev, getId())) {
-                            return elev;
-                        }
-                    }
-                    return null;
-                }));
+                teleport(e, findElevator(check, 1));
             }
         }
     }
@@ -81,24 +62,40 @@ public final class Elevator extends SlimefunItem implements Listener {
             Location check = elevatorUnder(e.getPlayer().getLocation());
 
             if (StorageCacheUtils.isBlock(check, getId())) {
-                teleport(e, this.locations.inverse().computeIfAbsent(check, elev -> {
-                    int min = elev.getWorld().getMinHeight();
-                    elev.subtract(0, 2, 0);
-                    while (elev.subtract(0, 1, 0).getY() >= min) {
-                        if (StorageCacheUtils.isBlock(elev, getId())) {
-                            return elev;
-                        }
-                    }
-                    return null;
-                }));
+                teleport(e, findElevator(check, -1));
             }
         }
     }
-    
-    private static Location elevatorUnder(Location l) {
-        return l.subtract(0, 1, 0).getBlock().getLocation();
+
+    /**
+     * Finds the next elevator above (direction 1) or below (direction -1) the given one.
+     * The result is looked up every time: the previous cache used mutable Locations as map
+     * keys and modified them while computing, and was never invalidated when blocks changed
+     * by other means than a player breaking them.
+     */
+    @Nullable
+    private Location findElevator(@Nonnull Location from, int direction) {
+        if (from.getWorld() == null) {
+            return null;
+        }
+
+        int min = from.getWorld().getMinHeight();
+        int max = from.getWorld().getMaxHeight();
+        Location l = from.clone().add(0, 2 * direction, 0);
+
+        while (l.add(0, direction, 0).getY() < max && l.getY() >= min) {
+            if (StorageCacheUtils.isBlock(l, getId())) {
+                return l;
+            }
+        }
+        return null;
     }
-    
+
+    private static Location elevatorUnder(Location l) {
+        // never modify the Location of the event, PlayerMoveEvent#getFrom() is live
+        return l.clone().subtract(0, 1, 0).getBlock().getLocation();
+    }
+
     private static void teleport(PlayerEvent e, Location to) {
         if (to != null) {
             to.setPitch(e.getPlayer().getLocation().getPitch());
