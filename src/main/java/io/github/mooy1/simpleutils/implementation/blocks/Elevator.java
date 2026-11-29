@@ -48,24 +48,10 @@ public final class Elevator extends SlimefunItem implements Listener {
             }
         });
 
-        addItemHandler(new BlockTicker() {
-            @Override
-            public boolean isSynchronized() {
-                return true;
-            }
-
-            @Override
-            public void tick(Block block, SlimefunItem slimefunItem, SlimefunBlockData data) {
-                if (SimpleUtils.slimefunTickCount() % 16 == 0 && block.getY() > block.getWorld().getMinHeight()) {
-                    Material type = block.getRelative(0, -1, 0).getType();
-                    if (type.isOccluding() && !SlimefunTag.UNBREAKABLE_MATERIALS.isTagged(type)) {
-                        block.setType(type);
-                    } else {
-                        block.setType(getItem().getType());
-                    }
-                }
-            }
-        });
+        // The elevator used to disguise itself as the block below it (block.setType(typeBelow) from
+        // a BlockTicker). The disguise was removed: a Slimefun block that looks like an ore, a
+        // spawner or a gravity block is treated as the real thing by everything that only looks at
+        // the block type (e.g. the Pickaxe of Vein Mining), which allowed duplicating blocks.
     }
 
     @EventHandler
